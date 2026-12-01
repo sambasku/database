@@ -207,12 +207,24 @@ jobs:
         id: ver
         env:
           INPUT_RELEASE_VERSION: ${{ inputs.release_version }}
+          GH_TOKEN: ${{ github.token }}
         run: |
           ACTIVE_V=$(jq -r '.release_version // 0' metadata/active.json)
           if [ -n "$INPUT_RELEASE_VERSION" ]; then
             NEXT="$INPUT_RELEASE_VERSION"
           else
             NEXT=$((ACTIVE_V + 1))
+            # Staging bisa bikin vN tanpa commit active.json → active+1 bentrok tag.
+            LATEST_TAG=$(
+              gh release list --limit 50 --json tagName -q '.[].tagName' 2>/dev/null \
+                | sed -n 's/^v\([0-9][0-9]*\)$/\1/p' \
+                | sort -n \
+                | tail -1
+            )
+            if [ -n "$LATEST_TAG" ] && [ "$NEXT" -le "$LATEST_TAG" ]; then
+              echo "::notice::v$NEXT sudah ada; auto naik ke v$((LATEST_TAG + 1)) (active masih v$ACTIVE_V)"
+              NEXT=$((LATEST_TAG + 1))
+            fi
           fi
           echo "release_version=$NEXT" >> "$GITHUB_OUTPUT"
           echo "active_version=$ACTIVE_V" >> "$GITHUB_OUTPUT"
