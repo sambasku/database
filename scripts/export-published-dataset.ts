@@ -124,6 +124,8 @@ type NameLookup = {
   users: Map<string, { displayName: string | null; username: string | null }>;
   guests: Map<string, string>;
   importSupportByWordId: Map<string, string>;
+  notesByWordId: Map<string, string>;
+  wordIdByMeaningId: Map<string, string>;
 };
 
 function asText(v: unknown): string | null {
@@ -172,7 +174,13 @@ async function loadNameLookup(source: Client, wordIds: string[]): Promise<NameLo
     }
   }
 
-  return { users, guests, importSupportByWordId };
+  return {
+    users,
+    guests,
+    importSupportByWordId,
+    notesByWordId: new Map(),
+    wordIdByMeaningId: new Map(),
+  };
 }
 
 function contributorNameFor(
@@ -190,6 +198,7 @@ function contributorNameFor(
     username: user?.username,
     guestDisplayName: lookup.guests.get(guestContributionKey(entityType, entityId)),
     importSupportName: wordId ? lookup.importSupportByWordId.get(wordId) : undefined,
+    wordNotes: wordId ? lookup.notesByWordId.get(wordId) : undefined,
   });
 }
 
@@ -286,6 +295,10 @@ export async function exportPublishedDataset(
   );
   const wordIds = wordRows.map((w) => String(w.id));
   const names = await loadNameLookup(source, wordIds);
+  for (const w of wordRows) {
+    const notes = asText(w.notes);
+    if (notes) names.notesByWordId.set(String(w.id), notes);
+  }
 
   await insertMany(
     out,
@@ -352,6 +365,9 @@ export async function exportPublishedDataset(
   );
 
   const meaningIds = meaningAll.map((m) => String(m.id));
+  for (const m of meaningAll) {
+    names.wordIdByMeaningId.set(String(m.id), String(m.word_id));
+  }
 
   const translationAll = await selectInChunks(
     source,
@@ -376,7 +392,13 @@ export async function exportPublishedDataset(
       r.translation_text,
       r.translation_type,
       r.notes,
-      contributorNameFor(names, r.created_by, 'meaning_translation', String(r.id)),
+      contributorNameFor(
+        names,
+        r.created_by,
+        'meaning_translation',
+        String(r.id),
+        names.wordIdByMeaningId.get(String(r.meaning_id)),
+      ),
     ]),
   );
 
@@ -411,7 +433,13 @@ export async function exportPublishedDataset(
       r.status,
       toBoolInt(r.is_verified),
       toBoolInt(r.is_corrected),
-      contributorNameFor(names, r.created_by, 'example', String(r.id)),
+      contributorNameFor(
+        names,
+        r.created_by,
+        'example',
+        String(r.id),
+        names.wordIdByMeaningId.get(String(r.meaning_id)),
+      ),
     ]),
   );
 

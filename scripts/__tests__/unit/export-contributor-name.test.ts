@@ -124,25 +124,33 @@ async function seedSource(path: string) {
     args: [CSV_IMPORTER_USER_ID, 'pengimpor_data_csv', 'Pengimpor Data CSV'],
   });
 
-  const words: Array<[string, string, string | null, string | null]> = [
-    ['w-user', 'adat', '01USER00000000000000000001', null],
-    ['w-deleted', 'lama', '01USERDELETED0000000000001', null],
-    ['w-guest', 'tamu', ANONIM_USER_ID, null],
-    ['w-anon', 'anon', ANONIM_USER_ID, null],
-    ['w-batch', 'massal', ANONIM_USER_ID, 'sess-1'],
-    ['w-csv', 'impor', CSV_IMPORTER_USER_ID, null],
-    ['w-null', 'yatim', null, null],
-    ['w-missing', 'hilang', '01USERMISSING000000000001', null],
-    ['w-blankguest', 'kosong', ANONIM_USER_ID, null],
-    ['w-blanksupport', 'polos', ANONIM_USER_ID, 'sess-blank'],
+  const words: Array<[string, string, string | null, string | null, string | null]> = [
+    ['w-user', 'adat', '01USER00000000000000000001', null, null],
+    ['w-deleted', 'lama', '01USERDELETED0000000000001', null, null],
+    ['w-guest', 'tamu', ANONIM_USER_ID, null, null],
+    ['w-anon', 'anon', ANONIM_USER_ID, null, null],
+    ['w-batch', 'massal', ANONIM_USER_ID, 'sess-1', null],
+    ['w-csv', 'impor', CSV_IMPORTER_USER_ID, null, null],
+    [
+      'w-csv-src',
+      'pangalayo',
+      CSV_IMPORTER_USER_ID,
+      null,
+      'Mister Pangalayo - Kamus Mini Bahasa Melayu Sambas',
+    ],
+    ['w-csv-ds', 'kamusv1', CSV_IMPORTER_USER_ID, null, 'Dataset Kamus Bahasa Sambas v1'],
+    ['w-null', 'yatim', null, null, null],
+    ['w-missing', 'hilang', '01USERMISSING000000000001', null, null],
+    ['w-blankguest', 'kosong', ANONIM_USER_ID, null, null],
+    ['w-blanksupport', 'polos', ANONIM_USER_ID, 'sess-blank', null],
   ];
-  for (const [id, lemma, createdBy, sessionId] of words) {
+  for (const [id, lemma, createdBy, sessionId, notes] of words) {
     await db.execute({
       sql: `INSERT INTO words (
-        id, language_id, lemma, word_type, usage_labels, status, is_verified,
+        id, language_id, lemma, notes, word_type, usage_labels, status, is_verified,
         is_corrected, created_at, created_by, import_session_id
-      ) VALUES (?, 'lang-sbs', ?, 'word', '[]', 'published', 1, 0, 1, ?, ?)`,
-      args: [id, lemma, createdBy, sessionId],
+      ) VALUES (?, 'lang-sbs', ?, ?, 'word', '[]', 'published', 1, 0, 1, ?, ?)`,
+      args: [id, lemma, notes, createdBy, sessionId],
     });
     await db.execute({
       sql: `INSERT INTO meanings (
@@ -202,9 +210,11 @@ describe('exportPublishedDataset contributor_name', () => {
       adat: 'Siti Aminah',
       anon: 'Anonim',
       hilang: null,
-      impor: 'Pengimpor Data CSV',
+      impor: 'Dataset',
+      kamusv1: 'Dataset',
       kosong: 'Anonim',
       lama: 'Nama Lama',
+      pangalayo: 'Dataset (Mister Pangalayo - Kamus Mini Bahasa Melayu Sambas)',
       polos: 'Anonim',
       massal: 'Penutur Sambas',
       tamu: 'Nek Aisyah',
@@ -215,6 +225,13 @@ describe('exportPublishedDataset contributor_name', () => {
       `SELECT contributor_name FROM meanings WHERE word_id = 'w-user'`,
     );
     expect(meaning.rows[0]?.contributor_name).toBe('Siti Aminah');
+
+    const csvMeaning = await pub.execute(
+      `SELECT contributor_name FROM meanings WHERE word_id = 'w-csv-src'`,
+    );
+    expect(csvMeaning.rows[0]?.contributor_name).toBe(
+      'Dataset (Mister Pangalayo - Kamus Mini Bahasa Melayu Sambas)',
+    );
 
     const tables = await pub.execute(
       `SELECT name FROM sqlite_master WHERE type = 'table'`,

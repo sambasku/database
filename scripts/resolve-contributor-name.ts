@@ -1,8 +1,13 @@
+import {
+  CSV_DATASET_DISPLAY_NAME,
+  formatCsvContributorName,
+} from './format-csv-contributor-name.ts';
+
 /** ID user sistem - sama dengan api/src/shared/constants (tanpa impor silang repo). */
 export const ANONIM_USER_ID = '01ANONIM'.padEnd(26, '0');
 export const CSV_IMPORTER_USER_ID = '01CSVIMP'.padEnd(26, '0');
 export const ANONIM_DISPLAY_NAME = 'Anonim';
-export const CSV_IMPORTER_DISPLAY_NAME = 'Pengimpor Data CSV';
+export const CSV_IMPORTER_DISPLAY_NAME = CSV_DATASET_DISPLAY_NAME;
 
 export type ContributorNameInput = {
   createdBy: string | null | undefined;
@@ -10,6 +15,7 @@ export type ContributorNameInput = {
   username?: string | null;
   guestDisplayName?: string | null;
   importSupportName?: string | null;
+  wordNotes?: string | null;
 };
 
 function trimOrNull(v: string | null | undefined): string | null {
@@ -34,7 +40,7 @@ export function resolveContributorName(input: ContributorNameInput): string | nu
   }
 
   if (createdBy === CSV_IMPORTER_USER_ID) {
-    return CSV_IMPORTER_DISPLAY_NAME;
+    return formatCsvContributorName(input.wordNotes);
   }
 
   return trimOrNull(input.displayName) ?? trimOrNull(input.username);

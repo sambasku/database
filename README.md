@@ -200,6 +200,8 @@ privat**, bukan di app klien.
   - 2026-10-31: `meanings.meaning_source`, `word_images.attribution`,
     `lexical_relations.status` + `is_verified`
   - 2026-12-26: `contributor_name` di tabel korpus (nama tampilan)
+  - 2026-12-26: impor CSV → `Dataset`, atau `Dataset (sumber)` jika
+    notes kata berisi sumber lain
 - Breaking: naik `schema_version` + `min_app_version`
 - App lama menolak artifact baru lewat cek schema; tetap di DB lama
 

@@ -77,7 +77,7 @@ describe('resolveContributorName', () => {
     ).toBe(ANONIM_DISPLAY_NAME);
   });
 
-  it('pengimpor CSV → Pengimpor Data CSV', () => {
+  it('pengimpor CSV tanpa sumber notes → Dataset', () => {
     expect(
       resolveContributorName({
         createdBy: CSV_IMPORTER_USER_ID,
@@ -85,6 +85,27 @@ describe('resolveContributorName', () => {
         username: 'pengimpor_data_csv',
       }),
     ).toBe(CSV_IMPORTER_DISPLAY_NAME);
+    expect(CSV_IMPORTER_DISPLAY_NAME).toBe('Dataset');
+  });
+
+  it('pengimpor CSV + notes sumber → Dataset (sumber)', () => {
+    expect(
+      resolveContributorName({
+        createdBy: CSV_IMPORTER_USER_ID,
+        displayName: 'lain',
+        username: 'pengimpor_data_csv',
+        wordNotes: 'Mister Pangalayo - Kamus Mini Bahasa Melayu Sambas',
+      }),
+    ).toBe('Dataset (Mister Pangalayo - Kamus Mini Bahasa Melayu Sambas)');
+  });
+
+  it('pengimpor CSV + notes Dataset → Dataset', () => {
+    expect(
+      resolveContributorName({
+        createdBy: CSV_IMPORTER_USER_ID,
+        wordNotes: 'Dataset Kamus Bahasa Sambas v1',
+      }),
+    ).toBe('Dataset');
   });
 
   it('guestContributionKey gabung jenis + id', () => {
