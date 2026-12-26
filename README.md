@@ -49,6 +49,7 @@ erDiagram
     text lemma
     text word_type
     text status
+    text contributor_name
   }
   meanings {
     text id PK
@@ -103,7 +104,7 @@ Kontrak lengkap: [`schema/v1.md`](schema/v1.md) · DBML: [`schema/erd.dbml`](sch
 
 | Masuk dataset | Di luar (pakai API / repo lain) |
 | --- | --- |
-| Lemma, makna, terjemahan, contoh | Auth, users, vote, komentar |
+| Lemma, makna, terjemahan, contoh, nama kontributor | Auth, users, vote, komentar |
 | Varian, relasi leksikal, pelafalan | Diskusi, notifikasi, audit |
 | Gambar & audio publik + FTS | Wisata, usaha, kuliner, acara, pantun |
 | Referensi: bahasa, dialek, kelas kata, kategori | Backup full Turso (`sambasku/sqlite`) |
@@ -184,6 +185,7 @@ privat**, bukan di app klien.
 ## Yang tidak dilakukan di repo ini
 
 - Tidak menyimpan tabel `users`, email, password, session, OTP, token
+- Nama kontributor hanya teks `contributor_name` (tanpa user id)
 - Tidak menyimpan kontribusi pending, audit, vote, bookmark, inbox
 - Tidak menyimpan domain non-kamus (places / usaha / kuliner / events / pantun)
 - Tidak commit file `.sqlite` / `.gz` ke branch `main` (lihat `.gitignore`)
@@ -197,6 +199,7 @@ privat**, bukan di app klien.
 - Non-breaking (nullable / default): tetap `schema_version = 1`
   - 2026-10-31: `meanings.meaning_source`, `word_images.attribution`,
     `lexical_relations.status` + `is_verified`
+  - 2026-12-26: `contributor_name` di tabel korpus (nama tampilan)
 - Breaking: naik `schema_version` + `min_app_version`
 - App lama menolak artifact baru lewat cek schema; tetap di DB lama
 
@@ -266,7 +269,9 @@ Lalu di GitHub: buat Release tag `vN` + unggah `database.sqlite.gz`,
 
 ## Lisensi
 
-Lihat [LICENSE](LICENSE). Isi korpus bahasa (lemma, arti, contoh) mengikuti
-kebijakan editorial SambasKu; artifact teknis di repo ini memakai lisensi
+Lihat [LICENSE](LICENSE) (CC BY-SA 4.0). Isi korpus bahasa (lemma, arti,
+contoh) mengikuti kebijakan editorial SambasKu. Pihak luar wajib atribusi:
+sebut SambasKu + nama di kolom `contributor_name` pada lemma / makna /
+contoh / media yang dipakai. Artifact teknis di repo ini memakai lisensi
 repo kecuali dinyatakan lain di Release notes. Kredit foto stock mengikuti
-field `word_images.attribution` bila ada.
+field `word_images.attribution` bila ada. Nama verifikator tidak diekspor.

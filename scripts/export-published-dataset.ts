@@ -10,6 +10,10 @@ import { createGzip } from 'node:zlib';
 import { createClient, type Client, type InArgs, type Row } from '@libsql/client';
 
 import { PUBLIC_SCHEMA_DDL, PUBLIC_SCHEMA_VERSION } from './public-schema-v1.ts';
+import {
+  guestContributionKey,
+  resolveContributorName,
+} from './resolve-contributor-name.ts';
 import { validatePublicDb } from './validate-public-db.ts';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
@@ -116,6 +120,79 @@ async function selectInChunks(
   return all;
 }
 
+type NameLookup = {
+  users: Map<string, { displayName: string | null; username: string | null }>;
+  guests: Map<string, string>;
+  importSupportByWordId: Map<string, string>;
+};
+
+function asText(v: unknown): string | null {
+  if (v == null) return null;
+  const t = String(v).trim();
+  return t === '' ? null : t;
+}
+
+async function loadNameLookup(source: Client, wordIds: string[]): Promise<NameLookup> {
+  const users = new Map<string, { displayName: string | null; username: string | null }>();
+  const userRows = await selectAll(source, `SELECT id, display_name, username FROM users`);
+  for (const r of userRows) {
+    users.set(String(r.id), {
+      displayName: asText(r.display_name),
+      username: asText(r.username),
+    });
+  }
+
+  const guests = new Map<string, string>();
+  const guestRows = await selectAll(
+    source,
+    `SELECT entity_type, entity_id, guest_display_name
+     FROM contributions
+     WHERE guest_display_name IS NOT NULL AND deleted_at IS NULL`,
+  );
+  for (const r of guestRows) {
+    const name = asText(r.guest_display_name);
+    if (!name) continue;
+    guests.set(guestContributionKey(String(r.entity_type), String(r.entity_id)), name);
+  }
+
+  const importSupportByWordId = new Map<string, string>();
+  if (wordIds.length > 0) {
+    const supportRows = await selectInChunks(
+      source,
+      (ph) =>
+        `SELECT w.id AS word_id, s.support_name
+         FROM words w
+         JOIN word_import_sessions s ON s.id = w.import_session_id
+         WHERE w.id IN (${ph})`,
+      wordIds,
+    );
+    for (const r of supportRows) {
+      const name = asText(r.support_name);
+      if (name) importSupportByWordId.set(String(r.word_id), name);
+    }
+  }
+
+  return { users, guests, importSupportByWordId };
+}
+
+function contributorNameFor(
+  lookup: NameLookup,
+  createdBy: unknown,
+  entityType: string,
+  entityId: string,
+  wordId?: string,
+): string | null {
+  const id = asText(createdBy);
+  const user = id ? lookup.users.get(id) : undefined;
+  return resolveContributorName({
+    createdBy: id,
+    displayName: user?.displayName,
+    username: user?.username,
+    guestDisplayName: lookup.guests.get(guestContributionKey(entityType, entityId)),
+    importSupportName: wordId ? lookup.importSupportByWordId.get(wordId) : undefined,
+  });
+}
+
 /**
  * Export korpus published → SQLite publik + FTS + gzip + manifest.
  */
@@ -202,18 +279,21 @@ export async function exportPublishedDataset(
   const wordRows = await selectAll(
     source,
     `SELECT id, language_id, lemma, notes, word_type, usage_labels, status,
-            is_verified, verified_at, is_corrected, created_at, updated_at
+            is_verified, verified_at, is_corrected, created_at, updated_at,
+            created_by
      FROM words
      WHERE status = 'published' AND is_verified = 1 AND deleted_at IS NULL`,
   );
   const wordIds = wordRows.map((w) => String(w.id));
+  const names = await loadNameLookup(source, wordIds);
 
   await insertMany(
     out,
     `INSERT INTO words (
       id, language_id, lemma, notes, word_type, usage_labels, status,
-      is_verified, verified_at, is_corrected, created_at, updated_at
-    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      is_verified, verified_at, is_corrected, created_at, updated_at,
+      contributor_name
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     wordRows.map((r) => [
       r.id,
       r.language_id,
@@ -227,6 +307,7 @@ export async function exportPublishedDataset(
       toBoolInt(r.is_corrected),
       toUnix(r.created_at) ?? 0,
       toUnix(r.updated_at),
+      contributorNameFor(names, r.created_by, 'word', String(r.id), String(r.id)),
     ]),
   );
 
@@ -239,7 +320,7 @@ export async function exportPublishedDataset(
     (ph) =>
       `SELECT id, word_id, word_class_id, inherited_from_meaning_id, definition,
               is_have_definition, is_have_translation, meaning_source, order_index,
-              notes, status, is_verified, is_corrected
+              notes, status, is_verified, is_corrected, created_by
        FROM meanings
        WHERE word_id IN (${ph}) AND status = 'published' AND is_verified = 1 AND deleted_at IS NULL`,
     wordIds,
@@ -250,8 +331,8 @@ export async function exportPublishedDataset(
     `INSERT INTO meanings (
       id, word_id, word_class_id, inherited_from_meaning_id, definition,
       is_have_definition, is_have_translation, meaning_source, order_index, notes,
-      status, is_verified, is_corrected
-    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      status, is_verified, is_corrected, contributor_name
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     meaningAll.map((r) => [
       r.id,
       r.word_id,
@@ -266,6 +347,7 @@ export async function exportPublishedDataset(
       r.status,
       toBoolInt(r.is_verified),
       toBoolInt(r.is_corrected),
+      contributorNameFor(names, r.created_by, 'meaning', String(r.id), String(r.word_id)),
     ]),
   );
 
@@ -274,7 +356,8 @@ export async function exportPublishedDataset(
   const translationAll = await selectInChunks(
     source,
     (ph) =>
-      `SELECT id, meaning_id, language_id, translation_text, translation_type, notes
+      `SELECT id, meaning_id, language_id, translation_text, translation_type, notes,
+              created_by
        FROM meaning_translations
        WHERE meaning_id IN (${ph}) AND deleted_at IS NULL`,
     meaningIds,
@@ -283,8 +366,9 @@ export async function exportPublishedDataset(
   await insertMany(
     out,
     `INSERT INTO meaning_translations (
-      id, meaning_id, language_id, translation_text, translation_type, notes
-    ) VALUES (?, ?, ?, ?, ?, ?)`,
+      id, meaning_id, language_id, translation_text, translation_type, notes,
+      contributor_name
+    ) VALUES (?, ?, ?, ?, ?, ?, ?)`,
     translationAll.map((r) => [
       r.id,
       r.meaning_id,
@@ -292,6 +376,7 @@ export async function exportPublishedDataset(
       r.translation_text,
       r.translation_type,
       r.notes,
+      contributorNameFor(names, r.created_by, 'meaning_translation', String(r.id)),
     ]),
   );
 
@@ -300,7 +385,7 @@ export async function exportPublishedDataset(
     (ph) =>
       `SELECT id, meaning_id, source_language_id, source_sentence, target_language_id,
               target_sentence, source_type, source_reference, notes, status,
-              is_verified, is_corrected
+              is_verified, is_corrected, created_by
        FROM examples
        WHERE meaning_id IN (${ph}) AND status = 'published' AND is_verified = 1 AND deleted_at IS NULL`,
     meaningIds,
@@ -311,8 +396,8 @@ export async function exportPublishedDataset(
     `INSERT INTO examples (
       id, meaning_id, source_language_id, source_sentence, target_language_id,
       target_sentence, source_type, source_reference, notes, status,
-      is_verified, is_corrected
-    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      is_verified, is_corrected, contributor_name
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     exampleAll.map((r) => [
       r.id,
       r.meaning_id,
@@ -326,13 +411,15 @@ export async function exportPublishedDataset(
       r.status,
       toBoolInt(r.is_verified),
       toBoolInt(r.is_corrected),
+      contributorNameFor(names, r.created_by, 'example', String(r.id)),
     ]),
   );
 
   const variantAll = await selectInChunks(
     source,
     (ph) =>
-      `SELECT id, word_id, form, variant_type, affix_type, affix_value, dialect_id, notes
+      `SELECT id, word_id, form, variant_type, affix_type, affix_value, dialect_id, notes,
+              created_by
        FROM word_variants
        WHERE word_id IN (${ph}) AND deleted_at IS NULL`,
     wordIds,
@@ -341,8 +428,9 @@ export async function exportPublishedDataset(
   await insertMany(
     out,
     `INSERT INTO word_variants (
-      id, word_id, form, variant_type, affix_type, affix_value, dialect_id, notes
-    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+      id, word_id, form, variant_type, affix_type, affix_value, dialect_id, notes,
+      contributor_name
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     variantAll.map((r) => [
       r.id,
       r.word_id,
@@ -352,6 +440,7 @@ export async function exportPublishedDataset(
       r.affix_value,
       r.dialect_id,
       r.notes,
+      contributorNameFor(names, r.created_by, 'word_variant', String(r.id), String(r.word_id)),
     ]),
   );
 
@@ -374,7 +463,7 @@ export async function exportPublishedDataset(
     source,
     (ph) =>
       `SELECT id, source_word_id, target_word_id, relation_type, notes, status,
-              is_verified
+              is_verified, created_by
        FROM lexical_relations
        WHERE source_word_id IN (${ph})
          AND status = 'published'
@@ -389,8 +478,9 @@ export async function exportPublishedDataset(
   await insertMany(
     out,
     `INSERT INTO lexical_relations (
-      id, source_word_id, target_word_id, relation_type, notes, status, is_verified
-    ) VALUES (?, ?, ?, ?, ?, ?, ?)`,
+      id, source_word_id, target_word_id, relation_type, notes, status, is_verified,
+      contributor_name
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
     relationAll.map((r) => [
       r.id,
       r.source_word_id,
@@ -399,6 +489,13 @@ export async function exportPublishedDataset(
       r.notes,
       r.status,
       toBoolInt(r.is_verified),
+      contributorNameFor(
+        names,
+        r.created_by,
+        'lexical_relation',
+        String(r.id),
+        String(r.source_word_id),
+      ),
     ]),
   );
 
@@ -406,7 +503,7 @@ export async function exportPublishedDataset(
     source,
     (ph) =>
       `SELECT id, word_id, dialect_id, notation, value, audio_url, speaker_name,
-              notes, status, is_verified, is_corrected
+              notes, status, is_verified, is_corrected, created_by
        FROM pronunciations
        WHERE word_id IN (${ph}) AND status = 'published' AND is_verified = 1 AND deleted_at IS NULL`,
     wordIds,
@@ -416,8 +513,8 @@ export async function exportPublishedDataset(
     out,
     `INSERT INTO pronunciations (
       id, word_id, dialect_id, notation, value, audio_url, speaker_name,
-      notes, status, is_verified, is_corrected
-    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      notes, status, is_verified, is_corrected, contributor_name
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     pronunciationAll.map((r) => [
       r.id,
       r.word_id,
@@ -430,6 +527,7 @@ export async function exportPublishedDataset(
       r.status,
       toBoolInt(r.is_verified),
       toBoolInt(r.is_corrected),
+      contributorNameFor(names, r.created_by, 'pronunciation', String(r.id), String(r.word_id)),
     ]),
   );
 
@@ -437,7 +535,7 @@ export async function exportPublishedDataset(
     source,
     (ph) =>
       `SELECT id, word_id, url, alt_text, is_primary, content_warnings, attribution,
-              status, is_verified, is_corrected
+              status, is_verified, is_corrected, created_by
        FROM word_images
        WHERE word_id IN (${ph}) AND status = 'published' AND is_verified = 1 AND deleted_at IS NULL`,
     wordIds,
@@ -447,8 +545,8 @@ export async function exportPublishedDataset(
     out,
     `INSERT INTO word_images (
       id, word_id, url, alt_text, is_primary, content_warnings, attribution, status,
-      is_verified, is_corrected
-    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      is_verified, is_corrected, contributor_name
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     imageAll.map((r) => [
       r.id,
       r.word_id,
@@ -460,6 +558,7 @@ export async function exportPublishedDataset(
       r.status,
       toBoolInt(r.is_verified),
       toBoolInt(r.is_corrected),
+      contributorNameFor(names, r.created_by, 'word_image', String(r.id), String(r.word_id)),
     ]),
   );
 
@@ -467,7 +566,8 @@ export async function exportPublishedDataset(
     source,
     (ph) =>
       `SELECT id, word_id, example_id, dialect_id, url, mime_type, file_size,
-              duration_ms, speaker_name, is_primary, status, is_verified, is_corrected
+              duration_ms, speaker_name, is_primary, status, is_verified, is_corrected,
+              created_by
        FROM word_audios
        WHERE word_id IN (${ph}) AND status = 'published' AND is_verified = 1 AND deleted_at IS NULL`,
     wordIds,
@@ -477,8 +577,9 @@ export async function exportPublishedDataset(
     out,
     `INSERT INTO word_audios (
       id, word_id, example_id, dialect_id, url, mime_type, file_size,
-      duration_ms, speaker_name, is_primary, status, is_verified, is_corrected
-    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      duration_ms, speaker_name, is_primary, status, is_verified, is_corrected,
+      contributor_name
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     audioAll.map((r) => [
       r.id,
       r.word_id,
@@ -493,6 +594,7 @@ export async function exportPublishedDataset(
       r.status,
       toBoolInt(r.is_verified),
       toBoolInt(r.is_corrected),
+      contributorNameFor(names, r.created_by, 'word_audio', String(r.id), String(r.word_id)),
     ]),
   );
 

@@ -85,4 +85,31 @@ describe('validatePublicDb', () => {
       expect(result.errors.some((e) => e.includes('created_by'))).toBe(true);
     }
   });
+
+  it('lolos jika words punya contributor_name tanpa created_by', async () => {
+    const client = await openTempDb();
+    await client.execute({
+      sql: `INSERT INTO release_meta (key, value) VALUES (?, ?)`,
+      args: ['schema_version', '1'],
+    });
+    await client.execute({
+      sql: `INSERT INTO release_meta (key, value) VALUES (?, ?)`,
+      args: ['release_version', '1'],
+    });
+    await client.execute({
+      sql: `INSERT INTO release_meta (key, value) VALUES (?, ?)`,
+      args: ['released_at', new Date().toISOString()],
+    });
+
+    const cols = await client.execute(`PRAGMA table_info(words)`);
+    const colNames = cols.rows.map((r) => String(r.name ?? r[1]));
+    expect(colNames).toContain('contributor_name');
+    expect(colNames).not.toContain('created_by');
+
+    const result = await validatePublicDb(client);
+    client.close();
+
+    expect(result.ok).toBe(true);
+  });
 });
+

@@ -3,6 +3,8 @@
 Status: **dikunci 2026-09-26** (default plan DS; override hanya via PR).
 Pembaruan non-breaking 2026-10-31: `meaning_source`, `attribution`,
 filter/kolom `lexical_relations.status` - tetap `schema_version = 1`.
+Pembaruan non-breaking 2026-12-26: `contributor_name` (nama tampilan
+saja) - tetap `schema_version = 1`.
 Scope tetap **lemma + korpus offline** (bukan domain wisata/usaha/dll).
 **Fase B (Flutter SQLite) tidak dimulai** sampai gate DS hijau.
 
@@ -41,8 +43,12 @@ Legenda: `[x]` dikunci.
 ## C. Kolom & PII (termasuk users)
 
 9. [x] **`users`:** **Tidak** diekspor (tabel penuh).
-10. [x] Atribusi offline: **(A) kosong** di L2 (tanpa "dibuat oleh").
-11. [x] N/A (karena A).
+10. [x] Atribusi offline: **nama tampilan** di kolom `contributor_name`
+    (per entri). Bukan user id, username, email, avatar, role.
+11. [x] Isi nama: `display_name` (fallback `username`); tamu =
+    `guest_display_name` / `support_name` impor massal / `Anonim`;
+    CSV = `Pengimpor Data CSV`; `created_by` NULL = NULL; akun
+    terhapus = nama terakhir.
 12. [x] Semua FK `*_by` **strip**.
 13. [x] Metadata takedown / soft-delete **strip** (baris sudah di-filter).
 14. [x] `notes` pada words/meanings/examples: **ikut** (anggap publik).
@@ -127,7 +133,7 @@ Legenda: `[x]` dikunci.
 | --- | --- |
 | 1-4 | Repo `database`; staging dulu; MIT; CLI trigger |
 | 5-8 | Allowlist v1; sosial/TH = API; ref = semua aktif |
-| 9-16 | No users; atribusi kontributor kosong; strip `*_by`/takedown; media URL + attribution JSON; meaning_source ikut |
+| 9-16 | No users; `contributor_name` teks; strip `*_by`/takedown; media URL + attribution JSON; meaning_source ikut |
 | 17-20 | Child published; placeholder OK; browse filter di konsumen |
 | 21-25 | unicode61; lemma+variant+translation; ranking beda OK |
 | 26-30 | Non-breaking = v1; breaking naik schema; full replace |

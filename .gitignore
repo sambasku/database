@@ -10,6 +10,7 @@ SHA256SUMS
 /out/
 /tmp/
 node_modules/
+coverage/
 .env
 .env.local
 .DS_Store

@@ -59,6 +59,7 @@ Table words {
   is_corrected boolean [not null, default: false]
   created_at timestamp [not null]
   updated_at timestamp
+  contributor_name text [note: 'nama tampilan pembuat; tanpa user id']
 }
 
 Table meanings {
@@ -75,6 +76,7 @@ Table meanings {
   status text [not null]
   is_verified boolean [not null, default: false]
   is_corrected boolean [not null, default: false]
+  contributor_name text
 }
 
 Table meaning_translations {
@@ -84,6 +86,7 @@ Table meaning_translations {
   translation_text text [not null]
   translation_type text [not null, default: 'direct']
   notes text
+  contributor_name text
 }
 
 Table examples {
@@ -99,6 +102,7 @@ Table examples {
   status text [not null]
   is_verified boolean [not null, default: false]
   is_corrected boolean [not null, default: false]
+  contributor_name text
 }
 
 Table word_variants {
@@ -110,6 +114,7 @@ Table word_variants {
   affix_value text
   dialect_id varchar(26) [ref: > dialects.id]
   notes text
+  contributor_name text
 }
 
 Table word_categories {
@@ -129,6 +134,7 @@ Table lexical_relations {
   notes text
   status text [not null]
   is_verified boolean [not null, default: false]
+  contributor_name text
 }
 
 Table pronunciations {
@@ -143,6 +149,7 @@ Table pronunciations {
   status text [not null]
   is_verified boolean [not null, default: false]
   is_corrected boolean [not null, default: false]
+  contributor_name text
 }
 
 Table word_images {
@@ -156,6 +163,7 @@ Table word_images {
   status text [not null]
   is_verified boolean [not null, default: false]
   is_corrected boolean [not null, default: false]
+  contributor_name text
 }
 
 Table word_audios {
@@ -172,6 +180,7 @@ Table word_audios {
   status text [not null]
   is_verified boolean [not null, default: false]
   is_corrected boolean [not null, default: false]
+  contributor_name text
 }
 
 Table words_fts {

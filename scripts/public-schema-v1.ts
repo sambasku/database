@@ -57,7 +57,8 @@ CREATE TABLE words (
   verified_at INTEGER,
   is_corrected INTEGER NOT NULL DEFAULT 0,
   created_at INTEGER NOT NULL,
-  updated_at INTEGER
+  updated_at INTEGER,
+  contributor_name TEXT
 );
 
 CREATE INDEX words_lemma_az_idx ON words (lower(lemma), id);
@@ -76,7 +77,8 @@ CREATE TABLE meanings (
   notes TEXT,
   status TEXT NOT NULL,
   is_verified INTEGER NOT NULL DEFAULT 0,
-  is_corrected INTEGER NOT NULL DEFAULT 0
+  is_corrected INTEGER NOT NULL DEFAULT 0,
+  contributor_name TEXT
 );
 
 CREATE INDEX meanings_word_order_idx ON meanings (word_id, order_index);
@@ -87,7 +89,8 @@ CREATE TABLE meaning_translations (
   language_id TEXT NOT NULL REFERENCES languages(id),
   translation_text TEXT NOT NULL,
   translation_type TEXT NOT NULL DEFAULT 'direct',
-  notes TEXT
+  notes TEXT,
+  contributor_name TEXT
 );
 
 CREATE TABLE examples (
@@ -102,7 +105,8 @@ CREATE TABLE examples (
   notes TEXT,
   status TEXT NOT NULL,
   is_verified INTEGER NOT NULL DEFAULT 0,
-  is_corrected INTEGER NOT NULL DEFAULT 0
+  is_corrected INTEGER NOT NULL DEFAULT 0,
+  contributor_name TEXT
 );
 
 CREATE TABLE word_variants (
@@ -113,7 +117,8 @@ CREATE TABLE word_variants (
   affix_type TEXT,
   affix_value TEXT,
   dialect_id TEXT REFERENCES dialects(id),
-  notes TEXT
+  notes TEXT,
+  contributor_name TEXT
 );
 
 CREATE INDEX word_variants_word_idx ON word_variants (word_id);
@@ -131,7 +136,8 @@ CREATE TABLE lexical_relations (
   relation_type TEXT NOT NULL,
   notes TEXT,
   status TEXT NOT NULL,
-  is_verified INTEGER NOT NULL DEFAULT 0
+  is_verified INTEGER NOT NULL DEFAULT 0,
+  contributor_name TEXT
 );
 
 CREATE INDEX lexical_relations_target_idx ON lexical_relations (target_word_id);
@@ -147,7 +153,8 @@ CREATE TABLE pronunciations (
   notes TEXT,
   status TEXT NOT NULL,
   is_verified INTEGER NOT NULL DEFAULT 0,
-  is_corrected INTEGER NOT NULL DEFAULT 0
+  is_corrected INTEGER NOT NULL DEFAULT 0,
+  contributor_name TEXT
 );
 
 CREATE TABLE word_images (
@@ -160,7 +167,8 @@ CREATE TABLE word_images (
   attribution TEXT, -- JSON kredit stock; null = upload user
   status TEXT NOT NULL,
   is_verified INTEGER NOT NULL DEFAULT 0,
-  is_corrected INTEGER NOT NULL DEFAULT 0
+  is_corrected INTEGER NOT NULL DEFAULT 0,
+  contributor_name TEXT
 );
 
 CREATE INDEX word_images_word_idx ON word_images (word_id);
@@ -178,7 +186,8 @@ CREATE TABLE word_audios (
   is_primary INTEGER NOT NULL DEFAULT 0,
   status TEXT NOT NULL,
   is_verified INTEGER NOT NULL DEFAULT 0,
-  is_corrected INTEGER NOT NULL DEFAULT 0
+  is_corrected INTEGER NOT NULL DEFAULT 0,
+  contributor_name TEXT
 );
 
 CREATE INDEX word_audios_word_idx ON word_audios (word_id);
