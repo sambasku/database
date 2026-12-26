@@ -1,14 +1,14 @@
 {
-  "release_version": 10,
+  "release_version": 11,
   "schema_version": 1,
   "min_app_version": "0.1.0",
   "channel": "production",
-  "released_at": "2026-12-26T10:51:48.103Z",
+  "released_at": "2026-12-26T17:01:35.635Z",
   "database": {
     "file": "database.sqlite.gz",
-    "url": "https://github.com/sambasku/database/releases/download/v10/database.sqlite.gz",
-    "size": 1179375,
-    "sha256": "6dcd7f8c78206fbfdd9afe68b7e35c8e7ad5928f7445dadf3b8ee84fbff34075"
+    "url": "https://github.com/sambasku/database/releases/download/v11/database.sqlite.gz",
+    "size": 1182776,
+    "sha256": "2339fbca98fae19a896a68ebe9f022075dabbd783c8ac1ca10c708ede5915831"
   },
-  "manifest_url": "https://github.com/sambasku/database/releases/download/v10/manifest.json"
+  "manifest_url": "https://github.com/sambasku/database/releases/download/v11/manifest.json"
 }
